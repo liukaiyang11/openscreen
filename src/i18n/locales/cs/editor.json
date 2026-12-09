@@ -99,6 +99,7 @@
 		"toggleTheme": "Přepnout motiv",
 		"export": "Exportovat",
 		"renameProject": "Přejmenovat projekt",
+		"switchProject": "Přepnout projekt",
 		"noProject": "Žádný projekt",
 		"changeLanguage": "Změnit jazyk",
 		"editorMode": "Režim editoru",
@@ -145,7 +146,11 @@
 		},
 		"recordingsFolder": "Složka pro nahrávky",
 		"resetRecordingsFolder": "Obnovit výchozí",
-		"recordingsFolderFailed": "Přepnutí do této složky se nezdařilo"
+		"recordingsFolderFailed": "Přepnutí do této složky se nezdařilo",
+		"afterRecording": "Po záznamu",
+		"returnAppendTimeline": "Přidat na časovou osu aktuálního projektu",
+		"returnImportOnly": "Přidat jen do médií aktuálního projektu",
+		"returnNewProject": "Vytvořit nový projekt"
 	},
 	"mediaStage": {
 		"openProjectFirst": "Nejprve otevřete projekt",

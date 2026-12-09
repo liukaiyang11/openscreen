@@ -99,6 +99,7 @@
 		"toggleTheme": "테마 전환",
 		"export": "내보내기",
 		"renameProject": "프로젝트 이름 변경",
+		"switchProject": "프로젝트 전환",
 		"noProject": "프로젝트 없음",
 		"changeLanguage": "언어 변경",
 		"editorMode": "편집기 모드",
@@ -145,7 +146,11 @@
 		},
 		"recordingsFolder": "녹화 폴더",
 		"resetRecordingsFolder": "기본값으로 재설정",
-		"recordingsFolderFailed": "해당 폴더로 전환하지 못했습니다"
+		"recordingsFolderFailed": "해당 폴더로 전환하지 못했습니다",
+		"afterRecording": "녹화 후",
+		"returnAppendTimeline": "현재 프로젝트 타임라인에 추가",
+		"returnImportOnly": "현재 프로젝트 미디어에만 추가",
+		"returnNewProject": "새 프로젝트 만들기"
 	},
 	"mediaStage": {
 		"openProjectFirst": "먼저 프로젝트를 여세요",

@@ -99,6 +99,7 @@
 		"toggleTheme": "تبديل المظهر",
 		"export": "تصدير",
 		"renameProject": "إعادة تسمية المشروع",
+		"switchProject": "تبديل المشروع",
 		"noProject": "لا يوجد مشروع",
 		"changeLanguage": "تغيير اللغة",
 		"editorMode": "وضع المحرر",
@@ -145,7 +146,11 @@
 		},
 		"recordingsFolder": "مجلد التسجيلات",
 		"resetRecordingsFolder": "إعادة التعيين إلى الافتراضي",
-		"recordingsFolderFailed": "تعذّر التبديل إلى هذا المجلد"
+		"recordingsFolderFailed": "تعذّر التبديل إلى هذا المجلد",
+		"afterRecording": "بعد التسجيل",
+		"returnAppendTimeline": "إضافة إلى المخطط الزمني للمشروع الحالي",
+		"returnImportOnly": "إضافة إلى وسائط المشروع الحالي فقط",
+		"returnNewProject": "إنشاء مشروع جديد"
 	},
 	"mediaStage": {
 		"openProjectFirst": "افتح مشروعًا أولاً",

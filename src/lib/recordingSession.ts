@@ -104,3 +104,30 @@ export function normalizeRecordingSession(candidate: unknown): RecordingSession 
 export type RecordingOutcome =
 	| { recordingId: number; status: "ready"; projectId: string }
 	| { recordingId: number; status: "failed" | "cancelled"; message: string };
+
+/** Where a take started from inside an open project should land once stopped. */
+export type RecordingReturnMode = "append-timeline" | "import-only" | "new-project";
+
+export interface RecordingReturnTarget {
+	projectId: string;
+	mode: Exclude<RecordingReturnMode, "new-project">;
+}
+
+export interface StartNewRecordingOptions {
+	returnTarget?: RecordingReturnTarget | null;
+}
+
+export function normalizeRecordingReturnTarget(candidate: unknown): RecordingReturnTarget | null {
+	if (!candidate || typeof candidate !== "object") {
+		return null;
+	}
+	const raw = candidate as Partial<RecordingReturnTarget>;
+	const projectId = typeof raw.projectId === "string" ? raw.projectId.trim() : "";
+	if (!projectId) {
+		return null;
+	}
+	if (raw.mode !== "append-timeline" && raw.mode !== "import-only") {
+		return null;
+	}
+	return { projectId, mode: raw.mode };
+}

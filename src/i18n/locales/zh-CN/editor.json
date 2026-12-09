@@ -99,6 +99,7 @@
 		"toggleTheme": "切换主题",
 		"export": "导出",
 		"renameProject": "重命名项目",
+		"switchProject": "切换项目",
 		"noProject": "无项目",
 		"changeLanguage": "切换语言",
 		"editorMode": "编辑器模式",
@@ -145,7 +146,11 @@
 		},
 		"recordingsFolder": "录制文件夹",
 		"resetRecordingsFolder": "恢复默认设置",
-		"recordingsFolderFailed": "无法切换到该文件夹"
+		"recordingsFolderFailed": "无法切换到该文件夹",
+		"afterRecording": "录制完成后",
+		"returnAppendTimeline": "追加到当前项目时间线",
+		"returnImportOnly": "仅加入当前项目素材",
+		"returnNewProject": "新建项目"
 	},
 	"mediaStage": {
 		"openProjectFirst": "请先打开一个项目",

@@ -293,6 +293,7 @@
 /* The name and its saved dot share one fixed-width slot: the dot follows a short name instead
    of waiting at the far end, and the slot keeps the bar still when the name or its state changes. */
 .projectSlot {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
@@ -305,6 +306,63 @@
 	max-width: calc(100% - 11px);
 	justify-content: flex-start;
 	box-sizing: border-box;
+}
+.projectSlotWithSwitcher .projectNameBtn {
+	/* Room for the 7px dot, the 22px switcher chevron, and slot gaps. */
+	max-width: calc(100% - 37px);
+}
+.projectSwitchBtn {
+	width: 22px;
+	height: 22px;
+	display: grid;
+	place-items: center;
+	flex-shrink: 0;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+	padding: 0;
+	transition: background var(--motion-fast) var(--ease), color var(--motion-fast) var(--ease);
+}
+.projectSwitchBtn:hover,
+.projectSwitchBtn[aria-expanded="true"] {
+	background: var(--surface-2);
+	color: var(--fg);
+}
+.projectSwitchChevron {
+	transition: transform var(--motion-fast) var(--ease);
+}
+.projectSwitchBtn[aria-expanded="true"] .projectSwitchChevron {
+	transform: rotate(180deg);
+}
+.projectMenu {
+	width: min(310px, calc(100vw - 24px));
+	min-width: 240px;
+}
+.projectMenuList {
+	max-height: 260px;
+	overflow-y: auto;
+	scrollbar-width: thin;
+}
+.projectMenuTitle {
+	min-width: 0;
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.projectMenuRowCurrent {
+	color: var(--accent);
+	font-weight: 600;
+}
+.projectMenuRowCurrent svg {
+	color: var(--accent);
+}
+.projectMenuEmpty {
+	padding: 8px 10px;
+	color: var(--muted);
+	font-size: 12px;
 }
 .projectNameLabel {
 	min-width: 0;

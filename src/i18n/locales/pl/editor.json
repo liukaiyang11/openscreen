@@ -99,6 +99,7 @@
 		"toggleTheme": "Przełącz motyw",
 		"export": "Eksport",
 		"renameProject": "Zmień nazwę projektu",
+		"switchProject": "Przełącz projekt",
 		"noProject": "Brak projektu",
 		"changeLanguage": "Zmień język",
 		"editorMode": "Tryb edytora",
@@ -145,7 +146,11 @@
 		},
 		"recordingsFolder": "Folder nagrań",
 		"resetRecordingsFolder": "Przywróć domyślny",
-		"recordingsFolderFailed": "Nie udało się przełączyć na ten folder"
+		"recordingsFolderFailed": "Nie udało się przełączyć na ten folder",
+		"afterRecording": "Po nagraniu",
+		"returnAppendTimeline": "Dodaj na koniec osi czasu bieżącego projektu",
+		"returnImportOnly": "Dodaj tylko do mediów bieżącego projektu",
+		"returnNewProject": "Utwórz nowy projekt"
 	},
 	"mediaStage": {
 		"openProjectFirst": "Najpierw otwórz projekt",

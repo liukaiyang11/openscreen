@@ -121,6 +121,25 @@ const DECLARED: WritePath[] = [
 
 	// The project's names and terms for Whisper (#1023), saved when the field loses focus.
 	w("src/components/ai-edition/v4/MediaStage.tsx", "MediaStage", "save", "gesture"),
+	// Media workspace: saving Whisper names/terms on blur and renaming an asset's project label.
+	w(
+		"src/components/ai-edition/media-workspace/MediaDetailPanel.tsx",
+		"saveProjectVocabulary",
+		"save",
+		"gesture",
+	),
+	w(
+		"src/components/ai-edition/media-workspace/MediaWorkspace.tsx",
+		"handleRemoveFromProject",
+		"save",
+		"gesture",
+	),
+	w(
+		"src/components/ai-edition/media-workspace/MediaWorkspace.tsx",
+		"saveAssetDisplayName",
+		"save",
+		"gesture",
+	),
 
 	// The persist that follows an undo. Recording it would undo the undo.
 	w("src/components/ai-edition/NewEditorShell.tsx", "NewEditorShell", "save", "automatic"),

@@ -3,6 +3,7 @@ import {
 	CameraOff,
 	ChevronDown,
 	FolderOpen,
+	FolderPlus,
 	LayoutGrid,
 	Loader2,
 	MicOff,
@@ -26,6 +27,7 @@ import { useMicrophoneDevices } from "@/hooks/useMicrophoneDevices";
 import { usePortalOwnsSource } from "@/hooks/usePortalOwnsSource";
 import { canTurnCameraOn } from "@/lib/cameraAvailability";
 import { canTurnMicrophoneOn } from "@/lib/microphoneAvailability";
+import type { RecordingReturnMode } from "@/lib/recordingSession";
 import { canRecordMicrophone, getPlatform } from "@/utils/platformUtils";
 import styles from "./EditorShellV4.module.css";
 
@@ -83,9 +85,15 @@ function normalizedRecordingPrefs(prefs: Partial<RecordingPrefsState>): Recordin
 export function RecStage({
 	onStartRecording,
 	onClose,
+	currentProjectTitle = null,
+	returnMode = "append-timeline",
+	onReturnModeChange,
 }: {
 	onStartRecording: () => void;
 	onClose?: () => void;
+	currentProjectTitle?: string | null;
+	returnMode?: RecordingReturnMode;
+	onReturnModeChange?: (mode: RecordingReturnMode) => void;
 }) {
 	const t = useScopedT("editor");
 	const [prefs, setPrefsState] = useState<RecordingPrefsState>(DEFAULT_PREFS);
@@ -631,6 +639,28 @@ export function RecStage({
 									{prefs.hideDesktopIcons ? t("rec.on") : t("rec.off")}
 								</button>
 							</Tooltip>
+						</div>
+					) : null}
+
+					{currentProjectTitle && onReturnModeChange ? (
+						<div className={styles.recRow}>
+							<div id={rowLabelId("afterRecording")} className={styles.recRowLabel}>
+								<FolderPlus size={15} />
+								{t("rec.afterRecording")}
+							</div>
+							<div className={styles.recRowControl}>
+								<select
+									className={styles.recSelect}
+									aria-labelledby={rowLabelId("afterRecording")}
+									title={currentProjectTitle}
+									value={returnMode}
+									onChange={(e) => onReturnModeChange(e.target.value as RecordingReturnMode)}
+								>
+									<option value="append-timeline">{t("rec.returnAppendTimeline")}</option>
+									<option value="import-only">{t("rec.returnImportOnly")}</option>
+									<option value="new-project">{t("rec.returnNewProject")}</option>
+								</select>
+							</div>
 						</div>
 					) : null}
 

@@ -99,6 +99,7 @@
 		"toggleTheme": "Đổi giao diện",
 		"export": "Xuất",
 		"renameProject": "Đổi tên dự án",
+		"switchProject": "Chuyển dự án",
 		"noProject": "Không có dự án",
 		"changeLanguage": "Đổi ngôn ngữ",
 		"editorMode": "Chế độ trình chỉnh sửa",
@@ -145,7 +146,11 @@
 		},
 		"recordingsFolder": "Thư mục bản ghi",
 		"resetRecordingsFolder": "Đặt lại về mặc định",
-		"recordingsFolderFailed": "Không thể chuyển sang thư mục đó"
+		"recordingsFolderFailed": "Không thể chuyển sang thư mục đó",
+		"afterRecording": "Sau khi ghi hình",
+		"returnAppendTimeline": "Thêm vào dòng thời gian dự án hiện tại",
+		"returnImportOnly": "Chỉ thêm vào thư viện dự án hiện tại",
+		"returnNewProject": "Tạo dự án mới"
 	},
 	"mediaStage": {
 		"openProjectFirst": "Hãy mở một dự án trước",

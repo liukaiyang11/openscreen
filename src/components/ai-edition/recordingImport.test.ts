@@ -6,9 +6,11 @@ import { type AxcutDocument, createEmptyDocument } from "@/lib/ai-edition/schema
 import { useProjectStore } from "@/lib/ai-edition/store/projectStore";
 import { undo } from "@/lib/ai-edition/store/undo";
 import { clearHistory, past } from "@/lib/ai-edition/store/undoStack";
+import { normalizeRecordingReturnTarget, type RecordingReturnTarget } from "@/lib/recordingSession";
 import {
 	applyPendingFreshRecordingAutoZooms,
 	consumeFreshRecordingAutoZoomPending,
+	formatDefaultProjectTitle,
 	importPendingRecording,
 	markFreshRecordingAutoZoomPending,
 	maybeSaveFreshRecordingAutoZooms,
@@ -47,6 +49,7 @@ const replaceTimeline = vi.fn(async () => undefined);
 // live store, and `clear()` resets the DATA, not the actions.
 const realActions = {
 	createProject: useProjectStore.getState().createProject,
+	loadProject: useProjectStore.getState().loadProject,
 	addAsset: useProjectStore.getState().addAsset,
 	replaceTimeline: useProjectStore.getState().replaceTimeline,
 	saveDocument: useProjectStore.getState().saveDocument,
@@ -57,18 +60,28 @@ function stubElectronApi(
 	screenVideoPath: string | null,
 	cursorCaptureMode: "editable-overlay" | "system" = "editable-overlay",
 	warning?: string,
+	initialReturnTarget?: RecordingReturnTarget,
 ) {
 	let session: {
 		screenVideoPath: string;
 		createdAt: number;
 		cursorCaptureMode: "editable-overlay" | "system";
 	} | null = screenVideoPath ? { screenVideoPath, createdAt: 0, cursorCaptureMode } : null;
+	let returnTarget: RecordingReturnTarget | undefined = initialReturnTarget;
 	const api = {
 		getCurrentRecordingSession: vi.fn(async () =>
-			session ? { success: true, session, ...(warning ? { warning } : {}) } : { success: false },
+			session
+				? {
+						success: true,
+						session,
+						...(warning ? { warning } : {}),
+						...(returnTarget ? { returnTarget } : {}),
+					}
+				: { success: false },
 		),
 		setCurrentRecordingSession: vi.fn(async (next: typeof session) => {
 			session = next;
+			if (!next) returnTarget = undefined;
 			return { success: true };
 		}),
 	};
@@ -138,11 +151,154 @@ describe("importPendingRecording", () => {
 	it("imports the recording into a new project and consumes the hand-off", async () => {
 		const api = stubElectronApi("C:\\recordings\\recording-1.mp4");
 
-		await expect(importPendingRecording()).resolves.toBe(true);
+		await expect(
+			importPendingRecording(undefined, { defaultTitlePrefix: "未命名项目" }),
+		).resolves.toBe(true);
 
 		expect(createProject).toHaveBeenCalledTimes(1);
+		expect(createProject.mock.calls[0]?.[0]).toMatch(/^未命名项目 \d{2}\/\d{2} \d{2}:\d{2}$/);
 		expect(addAsset).toHaveBeenCalledWith("C:\\recordings\\recording-1.mp4", "recording-1.mp4");
 		expect(api.setCurrentRecordingSession).toHaveBeenCalledWith(null);
+	});
+
+	it("formats default project titles with a localized prefix instead of 'Recording'", () => {
+		const date = new Date(2026, 11, 9, 9, 5);
+		expect(formatDefaultProjectTitle("Untitled project", date)).toBe(
+			"Untitled project 12/09 09:05",
+		);
+		expect(formatDefaultProjectTitle("未命名项目", date)).toBe("未命名项目 12/09 09:05");
+		expect(formatDefaultProjectTitle("   ", date)).toBe("Untitled project 12/09 09:05");
+	});
+
+	it("validates RecordingReturnTarget payloads safely", () => {
+		expect(
+			normalizeRecordingReturnTarget({ projectId: "proj_1", mode: "append-timeline" }),
+		).toEqual({ projectId: "proj_1", mode: "append-timeline" });
+		expect(normalizeRecordingReturnTarget({ projectId: " proj_2 ", mode: "import-only" })).toEqual({
+			projectId: "proj_2",
+			mode: "import-only",
+		});
+		expect(normalizeRecordingReturnTarget({ projectId: "", mode: "append-timeline" })).toBeNull();
+		expect(normalizeRecordingReturnTarget({ projectId: "proj_1", mode: "new-project" })).toBeNull();
+		expect(normalizeRecordingReturnTarget(null)).toBeNull();
+	});
+
+	it("returns to the target project and appends to timeline without creating a new project", async () => {
+		const existingDoc = createEmptyDocument({ projectId: "proj_existing", title: "Main Video" });
+		const loadProject = vi.fn(async (id: string) => {
+			useProjectStore.setState({ projectId: id, document: existingDoc });
+		});
+		const addAssetReturning = vi.fn(async (path: string, label?: string) => ({
+			id: "asset_new_take",
+			kind: "video" as const,
+			label: label ?? "take.mp4",
+			originalPath: path,
+			cameraTrack: null,
+		}));
+		const appendAssetToTimeline = vi.fn(async () => undefined);
+		const onResult = vi.fn();
+
+		useProjectStore.setState({
+			projectId: null,
+			document: null,
+			loadProject,
+			addAsset: addAssetReturning,
+		});
+		const api = stubElectronApi("/recordings/take-2.mp4", "editable-overlay", undefined, {
+			projectId: "proj_existing",
+			mode: "append-timeline",
+		});
+
+		await expect(
+			importPendingRecording(undefined, { appendAssetToTimeline, onResult }),
+		).resolves.toBe(true);
+
+		expect(loadProject).toHaveBeenCalledWith("proj_existing");
+		expect(createProject).not.toHaveBeenCalled();
+		expect(replaceTimeline).not.toHaveBeenCalled();
+		expect(addAssetReturning).toHaveBeenCalledWith("/recordings/take-2.mp4", "take-2.mp4");
+		expect(appendAssetToTimeline).toHaveBeenCalledWith("asset_new_take");
+		expect(api.setCurrentRecordingSession).toHaveBeenCalledWith(null);
+		expect(onResult).toHaveBeenCalledWith("append-timeline");
+
+		useProjectStore.setState({ loadProject: realActions.loadProject });
+	});
+
+	it("returns to the target project in import-only mode without touching timeline clips", async () => {
+		const existingDoc = createEmptyDocument({ projectId: "proj_existing", title: "Main Video" });
+		const loadProject = vi.fn(async (id: string) => {
+			useProjectStore.setState({ projectId: id, document: existingDoc });
+		});
+		const addAssetReturning = vi.fn(async (path: string, label?: string) => ({
+			id: "asset_import_only",
+			kind: "video" as const,
+			label: label ?? "take.mp4",
+			originalPath: path,
+			cameraTrack: null,
+		}));
+		const appendAssetToTimeline = vi.fn(async () => undefined);
+		const onResult = vi.fn();
+
+		useProjectStore.setState({
+			projectId: null,
+			document: null,
+			loadProject,
+			addAsset: addAssetReturning,
+		});
+		const api = stubElectronApi("/recordings/take-3.mp4", "editable-overlay", undefined, {
+			projectId: "proj_existing",
+			mode: "import-only",
+		});
+
+		await expect(
+			importPendingRecording(undefined, { appendAssetToTimeline, onResult }),
+		).resolves.toBe(true);
+
+		expect(loadProject).toHaveBeenCalledWith("proj_existing");
+		expect(createProject).not.toHaveBeenCalled();
+		expect(replaceTimeline).not.toHaveBeenCalled();
+		expect(appendAssetToTimeline).not.toHaveBeenCalled();
+		expect(addAssetReturning).toHaveBeenCalledWith("/recordings/take-3.mp4", "take-3.mp4");
+		expect(api.setCurrentRecordingSession).toHaveBeenCalledWith(null);
+		expect(onResult).toHaveBeenCalledWith("import-only");
+
+		useProjectStore.setState({ loadProject: realActions.loadProject });
+	});
+
+	it("falls back to creating a new project when the target project no longer exists", async () => {
+		const loadProject = vi.fn(async () => {
+			throw new Error("ENOENT: project deleted");
+		});
+		const appendAssetToTimeline = vi.fn(async () => undefined);
+		const onResult = vi.fn();
+
+		useProjectStore.setState({
+			projectId: null,
+			document: null,
+			loadProject,
+		});
+		const api = stubElectronApi("/recordings/take-4.mp4", "editable-overlay", undefined, {
+			projectId: "proj_deleted",
+			mode: "append-timeline",
+		});
+
+		await expect(
+			importPendingRecording(undefined, {
+				defaultTitlePrefix: "未命名项目",
+				appendAssetToTimeline,
+				onResult,
+			}),
+		).resolves.toBe(true);
+
+		expect(loadProject).toHaveBeenCalledWith("proj_deleted");
+		expect(createProject).toHaveBeenCalledTimes(1);
+		expect(createProject.mock.calls[0]?.[0]).toMatch(/^未命名项目 \d{2}\/\d{2} \d{2}:\d{2}$/);
+		expect(addAsset).toHaveBeenCalledWith("/recordings/take-4.mp4", "take-4.mp4");
+		expect(appendAssetToTimeline).not.toHaveBeenCalled();
+		expect(api.setCurrentRecordingSession).toHaveBeenCalledWith(null);
+		expect(onResult).toHaveBeenCalledWith("fallback-new-project");
+
+		useProjectStore.setState({ loadProject: realActions.loadProject });
 	});
 
 	// The regression: the editor window is destroyed and recreated on every open,

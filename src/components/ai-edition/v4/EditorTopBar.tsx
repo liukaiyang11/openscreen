@@ -1,7 +1,9 @@
 import {
+	Check,
 	ChevronDown,
 	CircleArrowDown,
 	Download,
+	Folder,
 	FolderOpen,
 	FolderPlus,
 	Info,
@@ -28,6 +30,7 @@ import { useUpdateBadge } from "@/hooks/useUpdateBadge";
 import { getAvailableLocales, getLocaleName } from "@/i18n/loader";
 import { moveMenuFocus } from "@/lib/menuKeyboard";
 import { formatFirstFixedBinding } from "@/lib/shortcuts";
+import type { AiEditionProjectSummary } from "@/native/contracts";
 import { StylePresetsMenu } from "../StylePresetsMenu";
 import styles from "./EditorShellV4.module.css";
 
@@ -40,6 +43,8 @@ export interface TopBarActions {
 	export: () => void;
 	openSettings: () => void;
 	renameProject: (title: string) => void;
+	listProjects?: () => Promise<AiEditionProjectSummary[]>;
+	switchProject?: (projectId: string) => void;
 	toggleChat: () => void;
 	openProviderSettings: () => void;
 	showAbout: () => void;
@@ -51,6 +56,7 @@ export interface TopBarActions {
 interface EditorTopBarProps {
 	mode: EditorMode;
 	onModeChange: (mode: EditorMode) => void;
+	projectId?: string | null;
 	projectTitle: string | null;
 	dirty: boolean;
 	canExport: boolean;
@@ -77,6 +83,7 @@ const MODES: Array<{ id: EditorMode; labelKey: string }> = [
 export function EditorTopBar({
 	mode,
 	onModeChange,
+	projectId = null,
 	projectTitle,
 	dirty,
 	canExport,
@@ -91,6 +98,7 @@ export function EditorTopBar({
 	const { isMac } = useShortcuts();
 	const savedLabel = dirty ? t("topbar.unsaved") : t("topbar.saved");
 	const updateBadge = useUpdateBadge();
+	const hasProjectSwitcher = Boolean(actions.listProjects && actions.switchProject);
 
 	// ponytail: the left side panel only renders in "edit" mode (see
 	// NewEditorShell body), so its toggle is meaningless in Media/Rec —
@@ -120,7 +128,9 @@ export function EditorTopBar({
 			</span>
 			<AppMenu actions={actions} />
 			<span className={styles.sep} aria-hidden />
-			<span className={styles.projectSlot}>
+			<span
+				className={`${styles.projectSlot}${hasProjectSwitcher ? ` ${styles.projectSlotWithSwitcher}` : ""}`}
+			>
 				<ProjectNameField title={projectTitle} onRename={actions.renameProject} />
 				{/* The saved state, as one dot right after the name it is about. Mounted with no
 				    project too, hidden, so loading one moves nothing. Save itself is in the
@@ -130,6 +140,15 @@ export function EditorTopBar({
 						<span className="sr-only">{savedLabel}</span>
 					</span>
 				</Tooltip>
+				{hasProjectSwitcher && actions.listProjects && actions.switchProject ? (
+					<ProjectSwitcherMenu
+						currentProjectId={projectId}
+						listProjects={actions.listProjects}
+						onSwitchProject={actions.switchProject}
+						onNewProject={actions.newProject}
+						onOpenProject={actions.openProject}
+					/>
+				) : null}
 			</span>
 
 			<div className={styles.modeSwitch} role="tablist" aria-label={t("topbar.editorMode")}>
@@ -268,6 +287,170 @@ function ProjectNameField({
 		>
 			<span className={styles.projectNameLabel}>{title ?? t("topbar.noProject")}</span>
 		</button>
+	);
+}
+
+function formatShortProjectDate(iso: string, locale: string): string {
+	const date = new Date(iso);
+	if (Number.isNaN(date.getTime())) return "";
+	try {
+		return new Intl.DateTimeFormat(locale, {
+			month: "numeric",
+			day: "numeric",
+			hour: "2-digit",
+			minute: "2-digit",
+			hour12: false,
+		}).format(date);
+	} catch {
+		return "";
+	}
+}
+
+function ProjectSwitcherMenu({
+	currentProjectId,
+	listProjects,
+	onSwitchProject,
+	onNewProject,
+	onOpenProject,
+}: {
+	currentProjectId: string | null;
+	listProjects: () => Promise<AiEditionProjectSummary[]>;
+	onSwitchProject: (projectId: string) => void;
+	onNewProject: () => void;
+	onOpenProject: () => void;
+}) {
+	const t = useScopedT("editor");
+	const { locale } = useI18n();
+	const [open, setOpen] = useState(false);
+	const [projects, setProjects] = useState<AiEditionProjectSummary[]>([]);
+	const [loaded, setLoaded] = useState(false);
+	const anchorRef = useRef<HTMLDivElement | null>(null);
+	const menuRef = useRef<HTMLDivElement | null>(null);
+	const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+	useEffect(() => {
+		if (!open) return;
+		let cancelled = false;
+		void listProjects()
+			.then((next) => {
+				if (!cancelled) {
+					setProjects(next);
+					setLoaded(true);
+				}
+			})
+			.catch(() => {
+				if (!cancelled) setLoaded(true);
+			});
+		return () => {
+			cancelled = true;
+		};
+	}, [open, listProjects]);
+
+	useEffect(() => {
+		if (!open) return;
+		const onDocMouseDown = (e: MouseEvent) => {
+			if (anchorRef.current && !anchorRef.current.contains(e.target as Node)) setOpen(false);
+		};
+		const onDocKeyDown = (e: KeyboardEvent) => {
+			if (e.key !== "Escape") return;
+			e.preventDefault();
+			e.stopPropagation();
+			setOpen(false);
+			triggerRef.current?.focus();
+		};
+		document.addEventListener("mousedown", onDocMouseDown);
+		document.addEventListener("keydown", onDocKeyDown);
+		return () => {
+			document.removeEventListener("mousedown", onDocMouseDown);
+			document.removeEventListener("keydown", onDocKeyDown);
+		};
+	}, [open]);
+
+	useEffect(() => {
+		if (!open) return;
+		menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+	}, [open]);
+
+	return (
+		<div ref={anchorRef} style={{ display: "inline-flex" }}>
+			<Tooltip content={t("topbar.switchProject")}>
+				<button
+					ref={triggerRef}
+					type="button"
+					className={styles.projectSwitchBtn}
+					aria-haspopup="menu"
+					aria-expanded={open}
+					aria-label={t("topbar.switchProject")}
+					onClick={() => setOpen((v) => !v)}
+				>
+					<ChevronDown size={13} className={styles.projectSwitchChevron} aria-hidden />
+				</button>
+			</Tooltip>
+			{open ? (
+				<div
+					ref={menuRef}
+					className={`${styles.appMenu} ${styles.projectMenu}`}
+					role="menu"
+					aria-label={t("topbar.switchProject")}
+					onKeyDown={moveMenuFocus}
+				>
+					<div className={styles.projectMenuList}>
+						{projects.length > 0 ? (
+							projects.map((item) => {
+								const isCurrent = item.id === currentProjectId;
+								const shortDate = formatShortProjectDate(item.updatedAt, locale);
+								return (
+									<button
+										key={item.id}
+										type="button"
+										role="menuitem"
+										aria-current={isCurrent ? "true" : undefined}
+										className={`${styles.appMenuRow}${isCurrent ? ` ${styles.projectMenuRowCurrent}` : ""}`}
+										onClick={() => {
+											setOpen(false);
+											if (!isCurrent) onSwitchProject(item.id);
+										}}
+									>
+										{isCurrent ? <Check size={14} /> : <Folder size={14} />}
+										<span className={styles.projectMenuTitle} title={item.title}>
+											{item.title}
+										</span>
+										{shortDate ? <span className={styles.appMenuVersion}>{shortDate}</span> : null}
+									</button>
+								);
+							})
+						) : loaded ? (
+							<div className={styles.projectMenuEmpty}>{t("topbar.noProject")}</div>
+						) : null}
+					</div>
+					<div className={styles.appMenuSep} aria-hidden />
+					<button
+						type="button"
+						role="menuitem"
+						className={styles.appMenuRow}
+						onClick={() => {
+							setOpen(false);
+							onNewProject();
+						}}
+					>
+						<FolderPlus size={15} />
+						{t("topbar.newProject")}
+					</button>
+					<button
+						type="button"
+						role="menuitem"
+						className={styles.appMenuRow}
+						onClick={() => {
+							setOpen(false);
+							onOpenProject();
+						}}
+					>
+						<FolderOpen size={15} />
+						{t("topbar.openProject")}
+					</button>
+				</div>
+			) : null}
+		</div>
 	);
 }
 

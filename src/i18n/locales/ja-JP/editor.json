@@ -99,6 +99,7 @@
 		"toggleTheme": "テーマを切り替え",
 		"export": "エクスポート",
 		"renameProject": "プロジェクト名を変更",
+		"switchProject": "プロジェクトを切り替え",
 		"noProject": "プロジェクトなし",
 		"changeLanguage": "言語を変更",
 		"editorMode": "エディターモード",
@@ -145,7 +146,11 @@
 		},
 		"recordingsFolder": "録画フォルダー",
 		"resetRecordingsFolder": "デフォルトに戻す",
-		"recordingsFolderFailed": "そのフォルダーに切り替えられませんでした"
+		"recordingsFolderFailed": "そのフォルダーに切り替えられませんでした",
+		"afterRecording": "録画後",
+		"returnAppendTimeline": "現在のプロジェクトのタイムラインに追加",
+		"returnImportOnly": "現在のプロジェクトのメディアにのみ追加",
+		"returnNewProject": "新しいプロジェクトを作成"
 	},
 	"mediaStage": {
 		"openProjectFirst": "先にプロジェクトを開いてください",

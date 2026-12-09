@@ -99,6 +99,7 @@
 		"toggleTheme": "切換主題",
 		"export": "匯出",
 		"renameProject": "重新命名專案",
+		"switchProject": "切換專案",
 		"noProject": "無專案",
 		"changeLanguage": "切換語言",
 		"editorMode": "編輯器模式",
@@ -145,7 +146,11 @@
 		},
 		"recordingsFolder": "錄製資料夾",
 		"resetRecordingsFolder": "重設為預設值",
-		"recordingsFolderFailed": "無法切換到該資料夾"
+		"recordingsFolderFailed": "無法切換到該資料夾",
+		"afterRecording": "錄製完成後",
+		"returnAppendTimeline": "附加到目前專案時間軸",
+		"returnImportOnly": "僅加入目前專案素材",
+		"returnNewProject": "建立新專案"
 	},
 	"mediaStage": {
 		"openProjectFirst": "請先開啟專案",

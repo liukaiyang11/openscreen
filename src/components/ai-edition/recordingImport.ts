@@ -28,7 +28,11 @@ import {
 	appendAutoZoomSuggestions,
 	collectAutoZoomSuggestionsForLatestDocument,
 } from "@/lib/ai-edition/timeline/apply-auto-zooms";
-import type { RecordingSession } from "@/lib/recordingSession";
+import {
+	normalizeRecordingReturnTarget,
+	type RecordingReturnMode,
+	type RecordingSession,
+} from "@/lib/recordingSession";
 import { nativeBridgeClient } from "@/native/client";
 
 // Fresh recordings used to get cursor-dwell zooms on load (legacy editor
@@ -360,6 +364,25 @@ export async function maybeSaveFreshRecordingAutoZooms(
  * reopening the most recent project. Throws if the import itself fails, leaving
  * the session in place so a later mount can retry it.
  */
+export type PendingRecordingImportOutcome = RecordingReturnMode | "fallback-new-project";
+
+export interface ImportPendingRecordingOptions {
+	defaultTitlePrefix?: string;
+	/** Appends a newly imported asset to the end of the active project's timeline. */
+	appendAssetToTimeline?: (assetId: string) => Promise<void>;
+	/** Notifies the caller which import branch completed so UI mode and toasts align. */
+	onResult?: (outcome: PendingRecordingImportOutcome) => void;
+}
+
+export function formatDefaultProjectTitle(
+	prefix: string = "Untitled project",
+	now: Date = new Date(),
+): string {
+	const trimmed = prefix.trim() || "Untitled project";
+	const pad = (value: number) => String(value).padStart(2, "0");
+	return `${trimmed} ${pad(now.getMonth() + 1)}/${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+}
+
 export async function importPendingRecording(
 	/**
 	 * Called once the import succeeded, with why the take ended before it was
@@ -367,6 +390,7 @@ export async function importPendingRecording(
 	 * the editor is the only window left to say it.
 	 */
 	onWarning?: (message: string) => void,
+	options?: ImportPendingRecordingOptions,
 ): Promise<boolean> {
 	const api = window.electronAPI;
 	if (!api) return false;
@@ -381,11 +405,53 @@ export async function importPendingRecording(
 	try {
 		const cursorCaptureMode = result.success ? result.session?.cursorCaptureMode : undefined;
 		const warning = result.success ? result.warning : undefined;
-
+		const returnTarget = result.success
+			? normalizeRecordingReturnTarget(result.returnTarget)
+			: null;
 		const label = screenPath.split(/[\\/]/).pop() || "Recording";
+
+		let fallbackToNewProject = false;
+		if (returnTarget) {
+			try {
+				await useProjectStore.getState().loadProject(returnTarget.projectId);
+			} catch {
+				// Target project may have been deleted or become unreadable; fall back to a new project.
+			}
+			const afterLoad = useProjectStore.getState();
+			if (afterLoad.projectId === returnTarget.projectId && afterLoad.document) {
+				if (pending) pending.projectId = returnTarget.projectId;
+				const addedAsset = await useProjectStore.getState().addAsset(screenPath, label);
+				if (cursorCaptureMode !== "system") {
+					markFreshRecordingAutoZoomPending(screenPath);
+				}
+				await api.setCurrentRecordingSession(null);
+
+				if (returnTarget.mode === "append-timeline") {
+					const latestDoc = useProjectStore.getState().document;
+					const resolvedAssetId =
+						addedAsset?.id ??
+						latestDoc?.assets.find((asset) => asset.originalPath === screenPath)?.id ??
+						latestDoc?.assets.at(-1)?.id;
+					if (resolvedAssetId && options?.appendAssetToTimeline) {
+						await options.appendAssetToTimeline(resolvedAssetId);
+					}
+					const postAppend = useProjectStore.getState().document;
+					if (postAppend) {
+						await maybeSaveFreshRecordingAutoZooms(postAppend);
+					}
+				}
+				options?.onResult?.(returnTarget.mode);
+				if (warning) {
+					onWarning?.(warning);
+				}
+				return true;
+			}
+			fallbackToNewProject = true;
+		}
+
 		const created = await useProjectStore
 			.getState()
-			.createProject(`Recording ${new Date().toLocaleString()}`);
+			.createProject(formatDefaultProjectTitle(options?.defaultTitlePrefix));
 		if (pending) pending.projectId = created.project.id;
 		await useProjectStore.getState().addAsset(screenPath, label);
 		// Mark before the video element can fire `loadedmetadata`. The asset path is
@@ -427,6 +493,7 @@ export async function importPendingRecording(
 		if (latest) {
 			await maybeSaveFreshRecordingAutoZooms(latest);
 		}
+		options?.onResult?.(fallbackToNewProject ? "fallback-new-project" : "new-project");
 		if (warning) {
 			onWarning?.(warning);
 		}

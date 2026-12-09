@@ -5,7 +5,11 @@ import type {
 	NativeMacRecordingRequest,
 } from "../src/lib/nativeMacRecording";
 import type { NativeWindowsRecordingRequest } from "../src/lib/nativeWindowsRecording";
-import type { RecordingSession, StoreRecordedSessionInput } from "../src/lib/recordingSession";
+import type {
+	RecordingSession,
+	StartNewRecordingOptions,
+	StoreRecordedSessionInput,
+} from "../src/lib/recordingSession";
 import type { ShortcutBinding } from "../src/lib/shortcuts";
 import type {
 	AiEditionChatEvent,
@@ -161,8 +165,8 @@ contextBridge.exposeInMainWorld("electronAPI", {
 	switchToHud: () => {
 		return ipcRenderer.invoke("switch-to-hud");
 	},
-	startNewRecording: () => {
-		return ipcRenderer.invoke("start-new-recording");
+	startNewRecording: (options?: StartNewRecordingOptions) => {
+		return ipcRenderer.invoke("start-new-recording", options);
 	},
 	openSourceSelector: () => {
 		return ipcRenderer.invoke("open-source-selector");
@@ -564,6 +568,35 @@ contextBridge.exposeInMainWorld("electronAPI", {
 			isDefault: boolean;
 		}>;
 	},
+	getAiEditHandoffProjectPath: (projectId: string) =>
+		ipcRenderer.invoke("ai-edit-handoff:project-path", projectId) as Promise<string>,
+	chooseAiEditDeliveryFolder: () =>
+		ipcRenderer.invoke("ai-edit-handoff:choose-delivery-folder") as Promise<string | null>,
+	chooseMediaWorkspaceDir: (currentDir?: string) =>
+		ipcRenderer.invoke("media-workspace:choose-directory", currentDir) as Promise<string | null>,
+	listMediaWorkspaceDir: (directory?: string) =>
+		ipcRenderer.invoke("media-workspace:list-directory", directory) as Promise<
+			| {
+					success: true;
+					directory: string;
+					items: Array<{
+						path: string;
+						normalizedPath: string;
+						fileName: string;
+						sizeBytes: number;
+						recordedAtMs: number;
+						mtimeMs: number;
+						hasSessionMetadata: boolean;
+						hasCameraCompanion: boolean;
+					}>;
+			  }
+			| {
+					success: false;
+					directory: string;
+					reason: "not_allowed" | "not_found" | "not_directory" | "unreadable";
+					message: string;
+			  }
+		>,
 	chooseRecordingsDir: () => {
 		return ipcRenderer.invoke("choose-recordings-dir") as Promise<
 			{ success: true; path: string } | { success: false; canceled?: boolean; message?: string }

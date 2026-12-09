@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenScreen · 方案 A 交互原型（项目与录屏库解耦）</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="prototype.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="identity">
+      <div class="traffic" aria-hidden="true"><i></i><i></i><i></i></div>
+      <button class="chat-toggle" type="button" id="toggleChat" aria-label="开关聊天面板" title="开关聊天面板" aria-controls="chatPanel" aria-pressed="false" hidden><span class="panel-left-icon" aria-hidden="true"></span></button>
+      <div class="brand-menu-wrap">
+        <button class="brand brand-btn" type="button" id="appMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="appMenu" title="OpenScreen 应用菜单（新建/打开/保存项目与设置）">
+          <img src="assets/openscreen.png" alt="">
+          <span>OpenScreen</span>
+          <span class="caret" aria-hidden="true">▾</span>
+        </button>
+        <div class="app-menu" id="appMenu" role="menu" aria-label="OpenScreen 菜单" hidden>
+          <button type="button" role="menuitem" class="app-menu-row" id="appNewProject">
+            <span class="menu-ico" aria-hidden="true">＋</span>
+            <span>新建项目</span>
+            <kbd>⌘N</kbd>
+          </button>
+          <button type="button" role="menuitem" class="app-menu-row" id="appOpenProject">
+            <span class="menu-ico" aria-hidden="true">📂</span>
+            <span>打开项目…</span>
+            <kbd>⌘O</kbd>
+          </button>
+          <button type="button" role="menuitem" class="app-menu-row" id="appSaveProject">
+            <span class="menu-ico" aria-hidden="true">💾</span>
+            <span>保存项目</span>
+            <kbd>⌘S</kbd>
+          </button>
+          <div class="app-menu-sep" aria-hidden="true"></div>
+          <div class="app-menu-note">以下为 OpenScreen 原生菜单项（保持不变）</div>
+          <div class="app-menu-row static-row"><span class="menu-ico">⌨</span><span>快捷键设置</span></div>
+          <div class="app-menu-row static-row"><span class="menu-ico">✦</span><span>AI 提供商设置</span></div>
+          <div class="app-menu-row static-row"><span class="menu-ico">🌐</span><span>语言 / 外观主题</span></div>
+        </div>
+      </div>
+      <div class="project-switcher-wrap">
+        <button class="project-switcher" type="button" id="projectSwitcherBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="projectMenu" title="点击快速切换项目或管理当前项目">
+          <span class="project-role-tag">项目</span>
+          <span class="project-name-text" id="topProjectTitle">MCP_skills_CLI_讲解</span>
+          <span class="caret" aria-hidden="true">▾</span>
+        </button>
+        <span class="save-dot" id="saveDot" data-dirty="false" title="项目已保存"></span>
+        <button class="quiet-button project-rename-btn" type="button" id="renameProjectBtn" title="重命名当前项目（修改项目名称，不改磁盘 .openscreen 文件名）" aria-label="重命名当前项目">✎</button>
+        <div class="project-menu" id="projectMenu" role="menu" aria-label="最近项目与管理" hidden>
+          <div class="project-menu-head">
+            <span>快速切换项目（.openscreen）</span>
+            <small>1 个项目 = 1 个成片工程，可放多个录屏</small>
+          </div>
+          <div class="project-menu-list" id="projectMenuList"></div>
+          <div class="project-menu-footer">
+            <button type="button" class="button primary menu-action" id="newProjectBtn">＋ 新建项目</button>
+            <button type="button" class="button menu-action" id="menuOpenProjectBtn">管理/打开全部…</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <nav class="modes" aria-label="工作区">
+      <button type="button" id="mediaTab" aria-pressed="true">媒体</button>
+      <button type="button" id="editTab" aria-pressed="false">编辑</button>
+      <button type="button" id="recordTab" class="record-mode-btn" title="在当前项目内补录新视频（直接进入当前项目，不新建垃圾项目）"><span class="rec-dot" aria-hidden="true"></span>录制</button>
+    </nav>
+    <span class="prototype-badge"><span class="dot"></span>方案 A 交互原型</span>
+  </header>
+
+  <main id="mediaView" class="workarea media-view">
+    <section class="library" aria-labelledby="libraryTitle">
+      <div class="library-heading">
+        <div class="heading-main">
+          <div class="heading-title-row">
+            <h1 id="libraryTitle">本项目素材</h1>
+            <span class="scope-pill" id="scopePill">当前项目专属 · 可改素材备注名</span>
+          </div>
+          <div class="folder-line" id="projectSubline">
+            <span class="context-icon" aria-hidden="true">▤</span>
+            <span id="projectSummaryLine"></span>
+          </div>
+          <div class="folder-line" id="folderSubline" hidden>
+            <span class="folder-icon" aria-hidden="true"></span>
+            <code id="activeFolder"></code>
+            <span class="folder-note">· 全局共享原料仓，仅挑选加入，不在此处改单项目备注名</span>
+          </div>
+        </div>
+        <div class="heading-actions">
+          <button class="button primary" id="pickFromLibraryBtn" type="button">＋ 从录屏库挑选</button>
+          <button class="button" id="importExternalBtn" type="button">导入本地视频</button>
+          <button class="button" id="chooseFolder" type="button" hidden><span aria-hidden="true">↗</span> 切换目录</button>
+        </div>
+      </div>
+
+      <div class="media-controls">
+        <div class="segmented" aria-label="素材视角">
+          <button id="projectScope" type="button" aria-pressed="true">本项目素材 <span class="tab-count" id="projectScopeCount">0</span></button>
+          <button id="folderScope" type="button" aria-pressed="false">本机录屏库 <span class="tab-count" id="folderScopeCount">0</span></button>
+        </div>
+        <div class="media-filters">
+          <label class="search"><span class="search-icon" aria-hidden="true"></span><input type="search" id="search" placeholder="搜索素材名或原始文件名" aria-label="搜索素材"></label>
+          <select id="sort" aria-label="排序方式">
+            <option value="newest">最新录制优先</option>
+            <option value="oldest">最早录制优先</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="library-content">
+        <div id="gallery"></div>
+        <aside class="source-panel side-panel" id="sourcePanel" aria-labelledby="sourceTitle" hidden>
+          <div class="panel-title">
+            <h2 id="sourceTitle">素材详情与转录</h2>
+            <button class="quiet-button close-source" type="button" id="closeSource" title="关闭详情面板" aria-label="关闭详情面板">×</button>
+          </div>
+          <div class="panel-body">
+            <div class="source-identity">
+              <div class="source-name-row">
+                <strong class="source-name" id="sourceName"></strong>
+                <button class="quiet-button" type="button" id="sourceRenameBtn" title="修改本项目内的素材备注名" aria-label="修改素材备注名">✎</button>
+              </div>
+              <div class="source-raw-file">
+                <span class="muted">原始文件：</span><code id="sourceRawFile"></code>
+              </div>
+              <div class="source-badges" id="sourceBadges"></div>
+            </div>
+
+            <div class="source-actions">
+              <button class="button primary source-add" type="button" id="sourceAdd">＋ 添加到当前项目时间线</button>
+              <button class="button source-import-only" type="button" id="sourceImportOnly" hidden>仅导入本项目（先看转录，不上轨）</button>
+            </div>
+
+            <div id="sourceUnimportedNotice" class="notice-box" hidden>
+              <strong>尚未导入当前项目</strong>
+              <p class="muted">这是本机录屏库中的原始录屏。导入当前项目后即可为其设置本项目备注名、查看或重新生成转录文本（不会修改磁盘原文件）。</p>
+            </div>
+
+            <div id="sourceTranscriptSection" class="source-transcript-section">
+              <div class="source-status" aria-live="polite"><span id="sourceStatus"></span><span id="sourceDetected"></span></div>
+              <div class="form-field">
+                <label class="field-label" for="sourceTerms">名称和术语</label>
+                <textarea id="sourceTerms" rows="2" spellcheck="false" placeholder="填写容易识别错的产品名或术语">OpenScreen, Codex, MCP</textarea>
+              </div>
+              <div class="form-field source-language">
+                <label class="field-label" for="sourceLanguage">重新生成为</label>
+                <div>
+                  <select id="sourceLanguage">
+                    <option value="auto">自动</option>
+                    <option value="zh">中文</option>
+                    <option value="en">英语</option>
+                  </select>
+                  <button class="button" id="sourceRegenerate" type="button" title="重新生成转录文本" aria-label="重新生成转录文本">↻</button>
+                </div>
+              </div>
+              <div class="source-text" id="sourceText" tabindex="0" role="region" aria-label="原始转录文本"></div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </main>
+
+  <main id="editView" class="workarea edit-view" hidden>
+    <aside class="chat-panel" id="chatPanel" aria-label="OpenScreen 内置聊天" hidden>
+      <div class="chat-toolbar">
+        <span class="chat-context"><span class="dot"></span>上下文 <span id="chatUsage">0%</span></span>
+        <div class="chat-tools">
+          <button class="quiet-button" type="button" id="chatHistory" title="对话历史" aria-label="对话历史" aria-expanded="false" aria-controls="chatHistoryList">◷</button>
+          <button class="quiet-button" type="button" id="chatNew" title="新建对话" aria-label="新建对话">＋</button>
+        </div>
+      </div>
+      <div class="chat-history" id="chatHistoryList" hidden></div>
+      <h2 class="chat-title" id="chatTitle">Conversation 1</h2>
+      <div class="chat-thread" id="chatMessages" role="log" aria-label="聊天消息"></div>
+      <form class="chat-composer" id="chatForm">
+        <textarea id="chatDraft" rows="3" aria-label="描述你想要的编辑内容" placeholder="描述你想要的编辑内容。"></textarea>
+        <div class="chat-composer-actions">
+          <select aria-label="内置聊天模型" id="chatModel">
+            <option>deepseek-v4.1-flash</option>
+          </select>
+          <button class="quiet-button chat-send" id="chatSend" aria-label="发送示例消息" title="发送示例消息" type="submit">➤</button>
+        </div>
+      </form>
+    </aside>
+    <section class="preview-column" aria-label="示例视频预览">
+      <div class="preview-caption"><span><span class="dot"></span><span id="previewCaptionText">项目预览</span></span><code>1920 × 1080</code></div>
+      <div class="video-preview" id="videoPreview"></div>
+      <div class="preview-controls">
+        <code id="playbackTime">00:00</code>
+        <button type="button" class="play-button" id="play" aria-label="播放示例进度">▶</button>
+        <code id="playbackTotal">01:44</code>
+      </div>
+    </section>
+    <aside class="inspector" aria-label="右侧编辑面板">
+      <div id="settingsPanel" class="side-panel" hidden>
+        <div class="panel-title">
+          <span class="panel-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+          </span>
+          <h2>画面合成</h2>
+          <button type="button" class="panel-collapse" id="collapseSettings" title="收起面板" aria-label="收起面板">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>
+        <div class="panel-body">
+          <p class="field-label">画幅</p>
+          <div class="reference-options"><span class="active">16:9</span><span>9:16</span><span>1:1</span></div>
+          <p class="muted">右侧栏已统一收口：点击底部「AI 剪辑」图标可在同一检查器容器内切换，交互状态与视觉风格和原生面板完全一致。</p>
+        </div>
+      </div>
+      <div id="aiPanel" class="side-panel">
+        <div class="panel-title">
+          <span class="panel-icon" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/></svg>
+          </span>
+          <h2>AI 剪辑</h2>
+          <button type="button" class="panel-collapse" id="collapseAI" title="收起面板" aria-label="收起面板">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+        </div>
+        <div class="panel-body">
+          <div class="context-card">
+            <div class="context-head">
+              <strong id="handoffProjectTitle"></strong>
+              <span class="context-mcp-tag">MCP</span>
+            </div>
+            <button type="button" class="context-path-row" id="toggleProjectPath" aria-expanded="false" title="点击展开或收起完整 .openscreen 路径">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>
+              <code id="handoffProjectFile"></code>
+            </button>
+            <div class="context-badges" id="handoffCapabilities"></div>
+          </div>
+          <div class="form-field">
+            <label class="field-label" for="goal">你想怎么剪？</label>
+            <textarea id="goal" rows="3" placeholder="例如：剪掉重说和无效等待，保留操作结果；专有名词 OpenScreen、Codex 保留原拼写。">剪掉重说、口误、「嗯」「啊」和无效等待，保留关键操作及结果。产品名 OpenScreen、Codex 保留原拼写。</textarea>
+          </div>
+          <fieldset class="actions">
+            <legend class="field-label">本次要做 <span class="legend-hint">按 OpenScreen MCP 能力组合</span></legend>
+            <div class="action-group">
+              <span class="action-group-title">剪辑与镜头</span>
+              <div class="action-grid">
+                <label title="去静音、口误、重说，慢操作加速"><input type="checkbox" name="action" value="trim" checked><span>口播粗剪与节奏</span></label>
+                <label title="基于点击/光标轨迹自动或手动加缩放"><input type="checkbox" name="action" value="zoom" checked><span>智能缩放特写</span></label>
+                <label id="actionLayoutLabel" title="按内容动态切换画中画、分屏或全屏镜头"><input type="checkbox" name="action" value="layout"><span>摄像头布局切换</span></label>
+                <label title="抽帧识别敏感信息打码，或加文字/箭头标注"><input type="checkbox" name="action" value="annotate"><span>隐私打码与标注</span></label>
+              </div>
+            </div>
+            <div class="action-group">
+              <span class="action-group-title">字幕、章节与外观</span>
+              <div class="action-grid">
+                <label title="转录、词库纠错并校准画面字幕样式"><input type="checkbox" name="action" value="captions" checked><span>转录与字幕校对</span></label>
+                <label title="按内容划分章节，通过着色器叠加底部章节进度条"><input type="checkbox" name="action" value="chapterBar" checked><span>底部章节进度条</span></label>
+                <label title="调整背景、画幅比例（如 9:16）或风格预设"><input type="checkbox" name="action" value="look"><span>画幅与外观包装</span></label>
+                <label title="按目标语言建立字幕翻译层，可导出 SRT"><input type="checkbox" name="action" value="translate"><span>多语字幕翻译</span></label>
+              </div>
+            </div>
+            <div class="action-group">
+              <span class="action-group-title">音频与交付</span>
+              <div class="action-grid">
+                <label title="检查响度/静音，平衡音量或配音混音"><input type="checkbox" name="action" value="audio"><span>音频响度与混音</span></label>
+                <label title="按目标规格导出 MP4、音频或 Markdown 章节清单"><input type="checkbox" name="action" value="export"><span>导出成片与清单</span></label>
+              </div>
+            </div>
+          </fieldset>
+          <p class="handoff-hint">复制后粘贴到已连接 OpenScreen MCP 的 AI 助手（Codex / Antigravity / Claude Code），自动通过工程 ID 实时编辑并支持撤销。</p>
+        </div>
+        <div class="panel-footer">
+          <button type="button" class="button" id="previewTask">预览任务</button>
+          <button type="button" class="button primary" id="copyTask">复制任务 <span aria-hidden="true">↗</span></button>
+        </div>
+      </div>
+      <nav class="rail" aria-label="编辑工具">
+        <button type="button" id="showSettings" title="效果与背景" aria-label="效果与背景" aria-pressed="false">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></svg>
+        </button>
+        <span class="rail-reference" title="摄像头与布局" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+        </span>
+        <span class="rail-reference" title="音频" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
+        </span>
+        <span class="rail-reference" title="光标" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m4 4 7.07 17 2.51-7.39L21 11.07z"/></svg>
+        </span>
+        <span class="rail-reference" title="转录与字幕" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></svg>
+        </span>
+        <span class="rail-reference" title="编辑片段" aria-hidden="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>
+        </span>
+        <button type="button" id="showAI" title="AI 剪辑" aria-label="AI 剪辑" aria-pressed="true">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/></svg>
+        </button>
+      </nav>
+    </aside>
+  </main>
+
+  <section class="timeline" id="timeline" aria-labelledby="timelineTitle">
+    <header>
+      <div>
+        <h2 id="timelineTitle">成片顺序时间线</h2>
+        <span class="timeline-project-badge" id="timelineProjectName"></span>
+        <span id="clipCount"></span>
+      </div>
+      <span id="timelineHint">可用片段上的 ← / → 调整顺序，或从上方拖入素材</span>
+    </header>
+    <div class="ruler" aria-hidden="true"><span>00:00</span><span>00:30</span><span>01:00</span><span>01:30</span><span>02:00</span><span>02:30</span><span>03:00</span></div>
+    <div class="clip-list" id="clipList"></div>
+  </section>
+
+  <!-- 切换录制目录 -->
+  <dialog id="folderDialog">
+    <form id="folderForm">
+      <h2>切换录屏目录</h2>
+      <p class="muted">选一个示例目录，查看不同位置的原始录屏原料。</p>
+      <div id="folderOptions"></div>
+      <div class="dialog-actions"><button class="button" type="button" data-close>取消</button><button class="button primary" type="submit">使用此目录</button></div>
+    </form>
+  </dialog>
+
+  <!-- 重命名素材（仅本项目备注名） -->
+  <dialog id="renameDialog">
+    <form id="renameForm">
+      <h2>修改素材备注名</h2>
+      <label for="renameValue" class="field-label">当前项目内的素材备注名</label>
+      <input type="text" id="renameValue" required maxlength="80">
+      <p class="muted">仅保存在当前项目「<strong id="renameProjectScopeLabel"></strong>」中（用于时间线、转录与 AI 剪辑识别），<strong>不会修改</strong>磁盘原文件 <code id="renameRawFileHint"></code>，也不会影响其他项目里的名称。</p>
+      <div class="dialog-actions"><button class="button" type="button" data-close>取消</button><button class="button primary" type="submit">保存备注名</button></div>
+    </form>
+  </dialog>
+
+  <!-- 重命名当前项目 -->
+  <dialog id="renameProjectDialog">
+    <form id="renameProjectForm">
+      <h2>重命名项目</h2>
+      <label for="renameProjectValue" class="field-label">项目名称</label>
+      <input type="text" id="renameProjectValue" required maxlength="80" placeholder="例如：MCP_skills_CLI_讲解">
+      <p class="muted">用于项目列表展示、MCP 检索和导出成片默认文件名。磁盘上的工程文件名 <code id="renameProjectFileHint"></code> 保持不变，不会破坏关联。</p>
+      <div class="dialog-actions"><button class="button" type="button" data-close>取消</button><button class="button primary" type="submit">保存项目名</button></div>
+    </form>
+  </dialog>
+
+  <!-- 新建项目 -->
+  <dialog id="newProjectDialog">
+    <form id="newProjectForm">
+      <h2>新建剪辑项目</h2>
+      <label for="newProjectValue" class="field-label">项目名称</label>
+      <input type="text" id="newProjectValue" required maxlength="80">
+      <p class="muted">默认以「未命名项目 + 时间」命名，不再叫 Recording，从起点就把「项目（作品）」和「录屏（原料）」分开。创建后可从本机录屏库挑选多段素材。</p>
+      <div class="dialog-actions"><button class="button" type="button" data-close>取消</button><button class="button primary" type="submit">创建项目</button></div>
+    </form>
+  </dialog>
+
+  <!-- 项目内录制模拟 -->
+  <dialog id="recordDialog">
+    <form id="recordForm">
+      <h2>在当前项目内录制新素材</h2>
+      <p class="muted">录制完成后，原始视频会统一存入 <code>recordings/</code>（本机录屏库），同时<strong>不会裂变出新的 Recording 项目</strong>。</p>
+      <label for="recordNoteValue" class="field-label">本次录屏备注（可选，直接作为当前项目内的素材名）</label>
+      <input type="text" id="recordNoteValue" maxlength="60" placeholder="例如：补录 CLI 安装演示">
+      <div class="record-dest-options">
+        <label class="folder-option">
+          <input type="radio" name="recordDest" value="timeline" checked>
+          <span><strong>加入当前项目并追加到时间线末尾（推荐）</strong><small class="muted">直接接在「<span id="recordTargetProject1"></span>」现有片段后面</small></span>
+        </label>
+        <label class="folder-option">
+          <input type="radio" name="recordDest" value="project">
+          <span><strong>仅加入「本项目素材」，先不上时间线</strong><small class="muted">方便先查看转录文稿再决定是否入轨</small></span>
+        </label>
+        <label class="folder-option">
+          <input type="radio" name="recordDest" value="library">
+          <span><strong>仅存入「本机录屏库」</strong><small class="muted">作为通用原料保留，暂不加入当前项目</small></span>
+        </label>
+      </div>
+      <div class="dialog-actions"><button class="button" type="button" data-close>取消</button><button class="button primary" type="submit">模拟完成一次录制</button></div>
+    </form>
+  </dialog>
+
+  <!-- 打开/管理全部项目（对齐原生 OpenProjectDialog） -->
+  <dialog id="openProjectDialog">
+    <h2>打开项目</h2>
+    <p class="muted">对齐 OpenScreen 原生「打开项目」弹窗（⌘O）。支持打开或删除工程；删除工程时默认保留本机录屏原文件，不影响其他工程引用。</p>
+    <div id="openProjectList" class="open-project-list"></div>
+    <div class="dialog-actions">
+      <button class="button" type="button" id="openDialogNewBtn">＋ 新建项目</button>
+      <button class="button primary" type="button" data-close>关闭</button>
+    </div>
+  </dialog>
+
+  <!-- 预览 AI 剪辑任务 -->
+  <dialog id="taskDialog" class="task-dialog">
+    <h2>预览任务</h2>
+    <p class="muted">核对后复制，粘贴到已连接 OpenScreen MCP 的 AI 助手（Codex / Antigravity / Claude Code）即可执行。</p>
+    <textarea id="taskText" rows="16" readonly spellcheck="false" aria-label="完整任务文本"></textarea>
+    <div class="dialog-actions"><button class="button" type="button" data-close>返回修改</button><button class="button primary" type="button" id="copyPreview">复制任务 <span aria-hidden="true">↗</span></button></div>
+  </dialog>
+
+  <div id="status" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

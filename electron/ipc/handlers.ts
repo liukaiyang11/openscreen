@@ -44,10 +44,13 @@ import {
 	type CursorCaptureMode,
 	normalizeCursorCaptureMode,
 	normalizeProjectMedia,
+	normalizeRecordingReturnTarget,
 	normalizeRecordingSession,
 	type ProjectMedia,
 	type RecordedVideoAssetInput,
+	type RecordingReturnTarget,
 	type RecordingSession,
+	type StartNewRecordingOptions,
 	type StoreRecordedSessionInput,
 } from "../../src/lib/recordingSession";
 import {
@@ -108,6 +111,11 @@ import {
 import { storeEffectImage } from "../media/effectImage";
 import { findMediaLinksByFingerprint, registerMediaLinks } from "../media/mediaLinksRegistry";
 import { relinkProjectMedia } from "../media/projectMediaRelinker";
+import {
+	isDirectoryApproved,
+	type ListRecordingDirectoryResult,
+	listRecordingDirectory,
+} from "../media/recordingLibrary";
 import {
 	DEFAULT_HOLD_SEC,
 	ensureStillClip,
@@ -726,6 +734,7 @@ let lastEnumeratedSources = new Map<string, DesktopCapturerSource>();
 const selectSourceGeneration = { value: 0 };
 let currentProjectPath: string | null = null;
 let currentRecordingSession: RecordingSession | null = null;
+let pendingRecordingReturnTarget: RecordingReturnTarget | null = null;
 
 // Durable source of truth for the mic/camera/system-audio/cursor/source
 // choices a user makes in the editor's Rec-mode stage, so the HUD window's
@@ -2649,6 +2658,11 @@ export function registerIpcHandlers(
 	});
 
 	ipcMain.handle("switch-to-editor", () => {
+		// Opening the editor without a saved recording means any pending in-project
+		// return target was never fulfilled (user returned manually from the HUD).
+		if (!currentRecordingSession) {
+			pendingRecordingReturnTarget = null;
+		}
 		// createEditorWindow already closes the current mainWindow (the HUD) before
 		// opening the editor. Closing it here too double-closes, leaving ghost
 		// transparent windows and compounding the HUD shadow each cycle.
@@ -2656,13 +2670,15 @@ export function registerIpcHandlers(
 	});
 
 	ipcMain.handle("switch-to-hud", () => {
+		pendingRecordingReturnTarget = null;
 		_switchToHud?.();
 		return { success: true };
 	});
 
 	/** The editor's Record button: over to the HUD, which starts the take by itself. */
-	function startNewRecording() {
+	function startNewRecording(options?: StartNewRecordingOptions) {
 		assertWindowsUpdateIdle();
+		pendingRecordingReturnTarget = normalizeRecordingReturnTarget(options?.returnTarget);
 		_switchToHud?.();
 		const hudWindow = getMainWindow();
 		if (hudWindow && !hudWindow.isDestroyed()) {
@@ -2674,8 +2690,8 @@ export function registerIpcHandlers(
 			}
 		}
 	}
-	ipcMain.handle("start-new-recording", () => {
-		startNewRecording();
+	ipcMain.handle("start-new-recording", (_, options?: StartNewRecordingOptions) => {
+		startNewRecording(options);
 		return { success: true };
 	});
 
@@ -5224,6 +5240,9 @@ export function registerIpcHandlers(
 		setCurrentRecordingSessionState(normalizedSession);
 		currentVideoPath = normalizedSession?.screenVideoPath ?? null;
 		currentProjectPath = null;
+		if (!normalizedSession) {
+			pendingRecordingReturnTarget = null;
+		}
 		if (normalizedSession) {
 			mcpAppRecorder.takeSaved(normalizedSession.screenVideoPath);
 			// Every capture path stamps the session's `createdAt` with its recordingId (the
@@ -5255,6 +5274,7 @@ export function registerIpcHandlers(
 		if (!parsed.success) return { success: false };
 		const outcome = parsed.data;
 		if (outcome.status !== "ready") {
+			pendingRecordingReturnTarget = null;
 			recordingCompletion.failed(outcome.recordingId, outcome.message);
 			mcpAppRecorder.recordingFinished(outcome.recordingId);
 			return { success: true };
@@ -5274,7 +5294,12 @@ export function registerIpcHandlers(
 			nativeRecordingWarning?.screenVideoPath === currentRecordingSession.screenVideoPath
 				? nativeRecordingWarning.message
 				: undefined;
-		return { success: true, session: currentRecordingSession, ...(warning ? { warning } : {}) };
+		return {
+			success: true,
+			session: currentRecordingSession,
+			...(warning ? { warning } : {}),
+			...(pendingRecordingReturnTarget ? { returnTarget: pendingRecordingReturnTarget } : {}),
+		};
 	});
 
 	// returns the webcam path (if any) for a given screen video by
@@ -5410,6 +5435,61 @@ export function registerIpcHandlers(
 		DEFAULT_RECORDINGS_DIR,
 		approveDocumentMedia,
 		() => stylePresets.newProjectAppearance(),
+	);
+	ipcMain.handle("ai-edit-handoff:project-path", (_event, projectId: string) =>
+		aiEditionDocuments.filePathFor(projectId),
+	);
+	ipcMain.handle("ai-edit-handoff:choose-delivery-folder", async (event) => {
+		const result = await showOpenDialogOver(BrowserWindow.fromWebContents(event.sender), {
+			properties: ["openDirectory", "createDirectory"],
+		});
+		return result.canceled ? null : (result.filePaths[0] ?? null);
+	});
+	// Browse-only folders picked in the Media Workspace. Kept separate from RECORDINGS_DIR
+	// so switching what you browse never alters where new takes are saved.
+	const approvedBrowseDirs = new Set<string>();
+	ipcMain.handle("media-workspace:choose-directory", async (event, currentDir?: string) => {
+		const allowedDirs = [...getAllowedReadDirs(), ...approvedBrowseDirs];
+		const defaultPath =
+			typeof currentDir === "string" && (await isDirectoryApproved(currentDir, allowedDirs))
+				? path.resolve(currentDir)
+				: RECORDINGS_DIR;
+		const result = await showOpenDialogOver(BrowserWindow.fromWebContents(event.sender), {
+			defaultPath,
+			properties: ["openDirectory"],
+		});
+		if (result.canceled || result.filePaths.length === 0) return null;
+		const chosen = path.resolve(result.filePaths[0]);
+		approvedBrowseDirs.add(chosen);
+		return chosen;
+	});
+	ipcMain.handle(
+		"media-workspace:list-directory",
+		async (_event, requestedDir?: string): Promise<ListRecordingDirectoryResult> => {
+			const targetDir =
+				typeof requestedDir === "string" && requestedDir.trim()
+					? path.resolve(requestedDir)
+					: RECORDINGS_DIR;
+			const allowedDirs = [...getAllowedReadDirs(), ...approvedBrowseDirs];
+			if (!(await isDirectoryApproved(targetDir, allowedDirs))) {
+				return {
+					success: false,
+					directory: targetDir,
+					reason: "not_allowed",
+					message: "Directory is not approved for browsing",
+				};
+			}
+			const listed = await listRecordingDirectory(targetDir, {
+				allowedExtensions: ALLOWED_IMPORT_VIDEO_EXTENSIONS,
+				registryBaseDirs: getAllowedReadDirs(),
+			});
+			if (listed.success) {
+				for (const item of listed.items) {
+					approveFilePath(item.path);
+				}
+			}
+			return listed;
+		},
 	);
 
 	// LlmConfigStore is single-instance for a duller reason — its constructor does

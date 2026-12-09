@@ -99,6 +99,7 @@
 		"toggleTheme": "Переключить тему",
 		"export": "Экспорт",
 		"renameProject": "Переименовать проект",
+		"switchProject": "Переключить проект",
 		"noProject": "Нет проекта",
 		"changeLanguage": "Сменить язык",
 		"editorMode": "Режим редактора",
@@ -145,7 +146,11 @@
 		},
 		"recordingsFolder": "Папка для записей",
 		"resetRecordingsFolder": "Сбросить по умолчанию",
-		"recordingsFolderFailed": "Не удалось переключиться на эту папку"
+		"recordingsFolderFailed": "Не удалось переключиться на эту папку",
+		"afterRecording": "После записи",
+		"returnAppendTimeline": "Добавить на таймлайн текущего проекта",
+		"returnImportOnly": "Добавить только в медиатеку текущего проекта",
+		"returnNewProject": "Создать новый проект"
 	},
 	"mediaStage": {
 		"openProjectFirst": "Сначала откройте проект",

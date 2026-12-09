@@ -99,6 +99,7 @@
 		"toggleTheme": "Cambia tema",
 		"export": "Esporta",
 		"renameProject": "Rinomina progetto",
+		"switchProject": "Cambia progetto",
 		"noProject": "Nessun progetto",
 		"changeLanguage": "Cambia lingua",
 		"editorMode": "Modalità editor",
@@ -145,7 +146,11 @@
 		},
 		"recordingsFolder": "Cartella registrazioni",
 		"resetRecordingsFolder": "Ripristina predefinito",
-		"recordingsFolderFailed": "Impossibile passare a quella cartella"
+		"recordingsFolderFailed": "Impossibile passare a quella cartella",
+		"afterRecording": "Dopo la registrazione",
+		"returnAppendTimeline": "Aggiungi alla timeline del progetto corrente",
+		"returnImportOnly": "Aggiungi solo ai media del progetto corrente",
+		"returnNewProject": "Crea un nuovo progetto"
 	},
 	"mediaStage": {
 		"openProjectFirst": "Apri prima un progetto",

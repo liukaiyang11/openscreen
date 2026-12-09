@@ -619,3 +619,88 @@ describe("the update button", () => {
 		}
 	});
 });
+
+describe("ProjectSwitcherMenu (P1)", () => {
+	it("lists projects on open, marks the active project, switches projects, and reaches New/Open actions", async () => {
+		const onSwitchProject = vi.fn();
+		const onNewProject = vi.fn();
+		const onOpenProject = vi.fn();
+		const listProjects = vi.fn(async () => [
+			{
+				id: "proj_1",
+				title: "MCP Walkthrough",
+				updatedAt: "2026-12-09T09:15:00.000Z",
+				assetCount: 3,
+			},
+			{
+				id: "proj_2",
+				title: "CLI Demo",
+				updatedAt: "2026-12-08T18:00:00.000Z",
+				assetCount: 1,
+			},
+		]);
+
+		render(
+			<TooltipProvider>
+				<EditorTopBar
+					mode="media"
+					onModeChange={noop}
+					projectId="proj_1"
+					projectTitle="MCP Walkthrough"
+					dirty={false}
+					canExport={true}
+					canUndo={false}
+					canRedo={false}
+					chatOpen={false}
+					actions={{
+						openProject: onOpenProject,
+						newProject: onNewProject,
+						save: noop,
+						export: noop,
+						openSettings: noop,
+						renameProject: noop,
+						listProjects,
+						switchProject: onSwitchProject,
+						toggleChat: noop,
+						openProviderSettings: noop,
+						showAbout: noop,
+						checkForUpdates: noop,
+						undo: noop,
+						redo: noop,
+					}}
+				/>
+			</TooltipProvider>,
+		);
+
+		const trigger = screen.getByRole("button", { name: "topbar.switchProject" });
+		fireEvent.click(trigger);
+
+		const currentRow = await screen.findByRole("menuitem", { name: /MCP Walkthrough/ });
+		expect(currentRow).toHaveAttribute("aria-current", "true");
+		// Clicking current project simply closes without calling switchProject
+		fireEvent.click(currentRow);
+		expect(onSwitchProject).not.toHaveBeenCalled();
+
+		// Re-open and switch to proj_2
+		fireEvent.click(trigger);
+		const otherRow = await screen.findByRole("menuitem", { name: /CLI Demo/ });
+		fireEvent.click(otherRow);
+		expect(onSwitchProject).toHaveBeenCalledWith("proj_2");
+
+		// Re-open and trigger New project / Open project
+		fireEvent.click(trigger);
+		fireEvent.click(await screen.findByRole("menuitem", { name: "topbar.newProject" }));
+		expect(onNewProject).toHaveBeenCalledTimes(1);
+
+		fireEvent.click(trigger);
+		fireEvent.click(await screen.findByRole("menuitem", { name: "topbar.openProject" }));
+		expect(onOpenProject).toHaveBeenCalledTimes(1);
+
+		// Escape closes menu and returns focus to trigger
+		fireEvent.click(trigger);
+		await screen.findByRole("menu", { name: "topbar.switchProject" });
+		fireEvent.keyDown(document, { key: "Escape" });
+		expect(screen.queryByRole("menu", { name: "topbar.switchProject" })).not.toBeInTheDocument();
+		expect(document.activeElement).toBe(trigger);
+	});
+});

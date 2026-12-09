@@ -99,6 +99,7 @@
 		"toggleTheme": "Design umschalten",
 		"export": "Export",
 		"renameProject": "Projekt umbenennen",
+		"switchProject": "Projekt wechseln",
 		"noProject": "Kein Projekt",
 		"changeLanguage": "Sprache ändern",
 		"editorMode": "Editor-Modus",
@@ -145,7 +146,11 @@
 		},
 		"recordingsFolder": "Ordner für Aufnahmen",
 		"resetRecordingsFolder": "Auf Standard zurücksetzen",
-		"recordingsFolderFailed": "Wechsel zu diesem Ordner fehlgeschlagen"
+		"recordingsFolderFailed": "Wechsel zu diesem Ordner fehlgeschlagen",
+		"afterRecording": "Nach der Aufnahme",
+		"returnAppendTimeline": "An aktuelle Projekt-Timeline anhängen",
+		"returnImportOnly": "Nur zu aktuellen Projektmedien hinzufügen",
+		"returnNewProject": "Neues Projekt erstellen"
 	},
 	"mediaStage": {
 		"openProjectFirst": "Öffne zuerst ein Projekt",

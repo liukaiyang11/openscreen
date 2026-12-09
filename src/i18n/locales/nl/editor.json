@@ -99,6 +99,7 @@
 		"toggleTheme": "Thema wisselen",
 		"export": "Exporteren",
 		"renameProject": "Project hernoemen",
+		"switchProject": "Project wisselen",
 		"noProject": "Geen project",
 		"changeLanguage": "Taal wijzigen",
 		"editorMode": "Editormodus",
@@ -145,7 +146,11 @@
 		},
 		"recordingsFolder": "Map voor opnames",
 		"resetRecordingsFolder": "Standaard herstellen",
-		"recordingsFolderFailed": "Kon niet overschakelen naar die map"
+		"recordingsFolderFailed": "Kon niet overschakelen naar die map",
+		"afterRecording": "Na opname",
+		"returnAppendTimeline": "Toevoegen aan tijdlijn van huidig project",
+		"returnImportOnly": "Alleen toevoegen aan media van huidig project",
+		"returnNewProject": "Nieuw project maken"
 	},
 	"mediaStage": {
 		"openProjectFirst": "Open eerst een project",

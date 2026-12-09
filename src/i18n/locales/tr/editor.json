@@ -99,6 +99,7 @@
 		"toggleTheme": "Temayı değiştir",
 		"export": "Dışa aktar",
 		"renameProject": "Projeyi yeniden adlandır",
+		"switchProject": "Projeyi değiştir",
 		"noProject": "Proje yok",
 		"changeLanguage": "Dili değiştir",
 		"editorMode": "Düzenleyici modu",
@@ -145,7 +146,11 @@
 		},
 		"recordingsFolder": "Kayıt klasörü",
 		"resetRecordingsFolder": "Varsayılana sıfırla",
-		"recordingsFolderFailed": "O klasöre geçilemedi"
+		"recordingsFolderFailed": "O klasöre geçilemedi",
+		"afterRecording": "Kayıttan sonra",
+		"returnAppendTimeline": "Mevcut proje zaman çizelgesine ekle",
+		"returnImportOnly": "Yalnızca mevcut proje medyasına ekle",
+		"returnNewProject": "Yeni proje oluştur"
 	},
 	"mediaStage": {
 		"openProjectFirst": "Önce bir proje açın",

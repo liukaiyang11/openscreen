@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { toFileUrl } from "@/components/video-editor/projectPersistence";
 import { useEditorDialogActions } from "@/contexts/EditorDialogsContext";
-import { useScopedT } from "@/contexts/I18nContext";
+import { useI18n, useScopedT } from "@/contexts/I18nContext";
 import { useShortcuts } from "@/contexts/ShortcutsContext";
 import {
 	AUDIO_ROW_EXPANSION_PX,
@@ -54,6 +54,7 @@ import {
 	totalVirtualDuration,
 } from "@/lib/ai-edition/timeline/virtual-preview";
 import { firstTimelineBusyView } from "@/lib/ai-edition/transcription/status";
+import type { RecordingReturnMode, StartNewRecordingOptions } from "@/lib/recordingSession";
 import { matchesShortcut } from "@/lib/shortcuts";
 import { nativeBridgeClient } from "@/native";
 import type { AiEditionProjectSummary, AiEditionRecordingsDisposal } from "@/native/contracts";
@@ -71,13 +72,15 @@ import {
 	UnsavedChangesModal,
 	type UnsavedChoice,
 } from "./Modals";
+import { MediaWorkspace } from "./media-workspace/MediaWorkspace";
+import { getMediaWorkspaceCopy } from "./media-workspace/mediaWorkspaceCopy";
+import { createRecordingIngestCoordinator } from "./media-workspace/recordingIngest";
 import { Preview } from "./Preview";
 import { importPendingRecording, maybeSaveFreshRecordingAutoZooms } from "./recordingImport";
 import { AddAudioLayerDialog } from "./v4/AddAudioLayerDialog";
 import v4 from "./v4/EditorShellV4.module.css";
 import { type EditorMode, EditorTopBar } from "./v4/EditorTopBar";
 import { type Facet, FloatingInspector } from "./v4/FloatingInspector";
-import { MediaStage } from "./v4/MediaStage";
 import { RecStage } from "./v4/RecStage";
 import { V4Timeline } from "./v4/V4Timeline";
 
@@ -205,11 +208,13 @@ export async function runLoadedMetadataWrite(
 
 export function NewEditorShell() {
 	const te = useScopedT("editor");
+	const { locale } = useI18n();
 	useMcpDocumentHost();
 	const document = useProjectStore((s) => s.document);
 	const projectId = useProjectStore((s) => s.projectId);
 	const dirty = useProjectStore((s) => s.dirty);
 	const createProject = useProjectStore((s) => s.createProject);
+	const addAsset = useProjectStore((s) => s.addAsset);
 	const setCurrentTime = useProjectStore((s) => s.setCurrentTime);
 	const setSourceDuration = useProjectStore((s) => s.setSourceDuration);
 	const loadProject = useProjectStore((s) => s.loadProject);
@@ -231,6 +236,8 @@ export function NewEditorShell() {
 	// v4 shell: three modes (Media / Edit / Rec), a collapsible agent (chat)
 	// column, and a floating facet inspector over the stage.
 	const [mode, setMode] = useState<EditorMode>("edit");
+	const [recordingReturnMode, setRecordingReturnMode] =
+		useState<RecordingReturnMode>("append-timeline");
 	const [chatOpen, setChatOpen] = useState(false);
 	const pendingChatPrompt = useChatPromptBus((s) => s.pending);
 	useEffect(() => {
@@ -435,8 +442,29 @@ export function NewEditorShell() {
 		void (async () => {
 			if (!window.electronAPI) return;
 			try {
-				if (await importPendingRecording((warning) => toast.warning(warning))) {
-					toast.success("Recording added to a new project");
+				let importOutcome: string | null = null;
+				if (
+					await importPendingRecording((warning) => toast.warning(warning), {
+						defaultTitlePrefix: te("newProjectDialog.defaultTitle"),
+						appendAssetToTimeline: (assetId) => {
+							const at = useProjectStore.getState().document?.timeline.clips.length ?? 0;
+							return tl.insertClipAt(assetId, at);
+						},
+						onResult: (outcome) => {
+							importOutcome = outcome;
+						},
+					})
+				) {
+					if (importOutcome === "append-timeline") {
+						toast.success(te("rec.returnAppendTimeline"));
+					} else if (importOutcome === "import-only") {
+						setMode("media");
+						toast.success(te("rec.returnImportOnly"));
+					} else if (importOutcome === "fallback-new-project") {
+						toast.info("Original project not found — recording added to a new project");
+					} else {
+						toast.success("Recording added to a new project");
+					}
 					return;
 				}
 			} catch (err) {
@@ -473,7 +501,7 @@ export function NewEditorShell() {
 				console.warn("[editor] auto-load failed", e);
 			}
 		})();
-	}, [loadProject]);
+	}, [loadProject, te, tl]);
 
 	// Warn on close when dirty
 	useEffect(() => {
@@ -633,6 +661,60 @@ export function NewEditorShell() {
 				throw error;
 			}),
 		[tl, te, enqueueTimelineWrite],
+	);
+
+	const recordingIngest = useMemo(() => createRecordingIngestCoordinator(), []);
+
+	const handleImportRecordingPath = useCallback(
+		(filePath: string, options?: { normalizedPath?: string; label?: string }) =>
+			recordingIngest.ensureImported(
+				filePath,
+				{
+					getProjectState: () => {
+						const state = useProjectStore.getState();
+						return { projectId: state.projectId, document: state.document };
+					},
+					addAsset,
+				},
+				options,
+			),
+		[recordingIngest, addAsset],
+	);
+
+	const handleAddRecordingPath = useCallback(
+		(filePath: string, options?: { normalizedPath?: string; label?: string }) =>
+			recordingIngest.addPathToTimeline(
+				filePath,
+				{
+					getProjectState: () => {
+						const state = useProjectStore.getState();
+						return { projectId: state.projectId, document: state.document };
+					},
+					addAsset,
+					onAddToTimeline: handleDropAsset,
+				},
+				options,
+			),
+		[recordingIngest, addAsset, handleDropAsset],
+	);
+
+	const handleDropRecordingPath = useCallback(
+		async (filePath: string) => {
+			const copy = getMediaWorkspaceCopy(locale);
+			try {
+				const result = await handleAddRecordingPath(filePath);
+				if (result.status === "no_project") {
+					toast.error(copy.openProjectFirst);
+				} else if (result.status === "added") {
+					toast.success(copy.addedToTimeline(result.asset.label || filePath));
+				}
+			} catch (error) {
+				toast.error(copy.couldNotAdd, {
+					description: error instanceof Error ? error.message : String(error),
+				});
+			}
+		},
+		[handleAddRecordingPath, locale],
 	);
 
 	// Ref so the 'ended' listener below always sees the latest clips without tearing
@@ -915,6 +997,18 @@ export function NewEditorShell() {
 		[loadProject],
 	);
 
+	const handleSwitchProject = useCallback(
+		async (id: string) => {
+			if (id === useProjectStore.getState().projectId) return;
+			const choice = await promptUnsaved("open");
+			if (choice === "cancel") return;
+			await handleSelectProject(id);
+		},
+		[promptUnsaved, handleSelectProject],
+	);
+
+	const handleListProjects = useCallback(() => nativeBridgeClient.aiEdition.listProjects(), []);
+
 	// The dialog's starting point picks the tab the fresh project opens on:
 	// "import" → Media (browse/drop assets), "screen-recording" → Rec (capture).
 	const handleCreateProject = useCallback(
@@ -999,6 +1093,19 @@ export function NewEditorShell() {
 		[saveDocument],
 	);
 
+	const buildStartRecordingOptions = useCallback((): StartNewRecordingOptions => {
+		const activeProjectId = useProjectStore.getState().projectId;
+		if (activeProjectId && recordingReturnMode !== "new-project") {
+			return {
+				returnTarget: {
+					projectId: activeProjectId,
+					mode: recordingReturnMode,
+				},
+			};
+		}
+		return { returnTarget: null };
+	}, [recordingReturnMode]);
+
 	const handleConfirmUnsaved = useCallback(
 		(choice: UnsavedChoice) => {
 			if (!unsavedPrompt) return;
@@ -1030,24 +1137,26 @@ export function NewEditorShell() {
 				}
 				if (unsavedPromptRef.current !== prompt) return;
 				if (action === "record") {
-					void window.electronAPI?.startNewRecording?.().catch((err) => {
-						console.warn("[editor] failed to start a new recording:", err);
-					});
+					void window.electronAPI
+						?.startNewRecording?.(buildStartRecordingOptions())
+						.catch((err) => {
+							console.warn("[editor] failed to start a new recording:", err);
+						});
 				}
 				settle(choice);
 			})();
 		},
-		[saveDocument, unsavedPrompt],
+		[buildStartRecordingOptions, saveDocument, unsavedPrompt],
 	);
 
 	const handleNewRecording = useCallback(async () => {
 		const choice = await promptUnsaved("record");
 		if (choice !== "cancel") {
-			void window.electronAPI?.startNewRecording?.().catch((err) => {
+			void window.electronAPI?.startNewRecording?.(buildStartRecordingOptions()).catch((err) => {
 				console.warn("[editor] failed to start a new recording:", err);
 			});
 		}
-	}, [promptUnsaved]);
+	}, [buildStartRecordingOptions, promptUnsaved]);
 
 	const handleExport = useCallback(() => {
 		if (!hasAsset) {
@@ -1707,6 +1816,7 @@ export function NewEditorShell() {
 			<EditorTopBar
 				mode={mode}
 				onModeChange={setMode}
+				projectId={project?.id ?? null}
 				projectTitle={project?.title ?? null}
 				dirty={dirty}
 				canExport={hasAsset}
@@ -1722,6 +1832,8 @@ export function NewEditorShell() {
 					export: handleExport,
 					openSettings: handleOpenSettings,
 					renameProject: handleRenameProject,
+					listProjects: handleListProjects,
+					switchProject: (id) => void handleSwitchProject(id),
 					toggleChat: () => setChatOpen((v) => !v),
 					openProviderSettings: () => openDialog("providers"),
 					showAbout: handleShowAbout,
@@ -1841,11 +1953,18 @@ export function NewEditorShell() {
 							/>
 						</>
 					) : mode === "media" ? (
-						<MediaStage onAddToTimeline={handleDropAsset} />
+						<MediaWorkspace
+							onAddToTimeline={handleDropAsset}
+							onAddRecordingPath={handleAddRecordingPath}
+							onImportRecordingPath={handleImportRecordingPath}
+						/>
 					) : (
 						<RecStage
 							onStartRecording={() => void handleNewRecording()}
 							onClose={() => setMode("edit")}
+							currentProjectTitle={project?.title ?? null}
+							returnMode={recordingReturnMode}
+							onReturnModeChange={setRecordingReturnMode}
 						/>
 					)}
 				</section>
@@ -1879,6 +1998,7 @@ export function NewEditorShell() {
 						seekEpochRef={voiceoverSeekEpochRef}
 						variant={mode === "media" ? "media" : "edit"}
 						onDropAsset={handleDropAsset}
+						onDropRecordingPath={handleDropRecordingPath}
 						videoSources={videoSources}
 						playing={playing}
 						onTogglePlay={togglePlay}
